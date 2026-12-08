@@ -99,6 +99,7 @@ export const AgenciesView: React.FC<AgenciesViewProps> = ({
               <th className="px-3 py-3">Status SSCASN 2026</th>
               <th className="px-3 py-3 text-right">Formasi</th>
               <th className="px-3 py-3 text-right">Kursi</th>
+              <th className="px-3 py-3">Pelamar &amp; Submit (8 Des)</th>
               <th className="px-3 py-3 text-right">Median Saingan</th>
               <th className="px-3 py-3 text-right">Peluang Max</th>
               <th className="px-3 py-3">Tren &amp; Viral</th>
@@ -113,6 +114,17 @@ export const AgenciesView: React.FC<AgenciesViewProps> = ({
                   : ag.status_kind === "live_zero"
                   ? "bg-slate-100 text-slate-500 ring-1 ring-slate-500/15 dark:bg-slate-800 dark:text-slate-400"
                   : "bg-indigo-50 text-indigo-700 ring-1 ring-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300";
+
+              const signalTone =
+                ag.live_signal_status === "Lonjakan Ekstrem"
+                  ? "bg-rose-50 text-rose-700 ring-1 ring-rose-600/20 dark:bg-rose-500/15 dark:text-rose-300"
+                  : ag.live_signal_status === "Lebih Ramai"
+                  ? "bg-amber-50 text-amber-700 ring-1 ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300"
+                  : ag.live_signal_status === "Baru Tayang (Lag Submit)"
+                  ? "bg-sky-50 text-sky-700 ring-1 ring-sky-600/20 dark:bg-sky-500/15 dark:text-sky-300"
+                  : ag.live_signal_status === "Lebih Dingin"
+                  ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-500/15 dark:text-emerald-300"
+                  : "bg-slate-100 text-slate-600 ring-1 ring-slate-500/15 dark:bg-slate-800 dark:text-slate-300";
 
               return (
                 <tr key={ag.kode_instansi} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
@@ -139,6 +151,30 @@ export const AgenciesView: React.FC<AgenciesViewProps> = ({
                   </td>
                   <td className="px-3 py-3 text-right font-mono font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
                     {ag.total_kursi > 0 ? formatInt(ag.total_kursi) : "—"}
+                  </td>
+                  <td className="px-3 py-3 whitespace-nowrap">
+                    {ag.live_pelamar != null ? (
+                      <div>
+                        <div className="font-mono text-[11px] font-semibold text-slate-900 dark:text-white tabular-nums">
+                          {formatInt(ag.live_pelamar)}{" "}
+                          <span className="font-normal text-slate-400">
+                            / {formatInt(ag.live_submit)} sub ({ag.live_submit_conv_pct?.toFixed(0)}%)
+                          </span>
+                        </div>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                            {ag.live_ratio_interim?.toFixed(1)}x · Bayes {ag.live_bayes_factor?.toFixed(2)}x
+                          </span>
+                          {ag.live_signal_status && (
+                            <span className={`inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold ${signalTone}`}>
+                              {ag.live_signal_status}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <span className="text-[11px] text-slate-400">Belum rilis</span>
+                    )}
                   </td>
                   <td className="px-3 py-3 text-right font-mono font-semibold text-slate-900 dark:text-white tabular-nums">
                     {formatRatio(ag.median_saingan)}

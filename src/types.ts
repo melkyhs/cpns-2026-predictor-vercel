@@ -25,6 +25,7 @@ export interface UserProfile {
   useCustomMult: boolean;
   customMult: number;
   enableBehavioral: boolean;
+  enableLiveBkn: boolean;
 }
 
 export interface FormasiPrediction {
@@ -126,7 +127,45 @@ export interface OfficialAgencySummary {
   trends_momentum_factor: number | null;
   trends_status_label: string;
   viral_level: string;
+  live_pelamar: number | null;
+  live_submit: number | null;
+  live_kuota_total: number | null;
+  live_ratio_interim: number | null;
+  live_submit_conv_pct: number | null;
+  live_bayes_factor: number | null;
+  live_signal_status: string | null;
   catatan: string;
+}
+
+export interface BknLiveAgencyMetric {
+  instansi: string;
+  pelamar: number;
+  submit: number;
+  kuota_2026: number;
+  live_ratio_interim: number;
+  submit_ratio_interim: number;
+  submit_conversion_pct: number;
+  rasio_2024: number;
+  projected_final_ratio: number;
+  bayes_factor: number;
+  confidence: number;
+  signal_status: string;
+}
+
+export interface BknLiveSnapshotPayload {
+  available: boolean;
+  as_of: string;
+  as_of_label: string;
+  source: string;
+  estimated_national_progress: number;
+  progress_scale: number;
+  total_pelamar: number;
+  total_submit: number;
+  total_kuota: number;
+  overall_conversion_pct: number;
+  overall_ratio_interim: number;
+  n_agencies: number;
+  agencies: Record<string, BknLiveAgencyMetric>;
 }
 
 export interface BpsProvince {
@@ -185,6 +224,7 @@ export interface BootstrapPayload {
     agencies: TrendsAgencyRow[];
   };
   viral_alerts: Record<string, string>;
+  bkn_live_snapshot: BknLiveSnapshotPayload;
   model: {
     metrics: Record<string, number>;
     n_real_pdf_agencies: number;

@@ -263,6 +263,22 @@ export const TopProfileBar: React.FC<TopProfileBarProps> = ({
                       className="h-4 w-4 rounded border-slate-300 text-indigo-600"
                     />
                   </label>
+                  <label className="mt-2 flex items-start justify-between gap-2 text-xs text-slate-700 dark:text-slate-300">
+                    <span>
+                      Kalibrasi Live BKN (8 Des 2026)
+                      <span className="block text-[10px] text-slate-400">
+                        Progress-Adjusted Bayesian + Redaman Lag Submit
+                      </span>
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={profile.enableLiveBkn ?? true}
+                      onChange={(e) =>
+                        onChangeProfile((p) => ({ ...p, enableLiveBkn: e.target.checked }))
+                      }
+                      className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600"
+                    />
+                  </label>
                 </div>
               </div>
             )}

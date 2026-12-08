@@ -22,6 +22,7 @@ import {
   YAxis,
 } from "recharts";
 import {
+  formatInt,
   formatPct,
   formatRatio,
   postLiveBknUpdate,
@@ -64,7 +65,25 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
   // Live BKN ratios local state
   const [liveRatios, setLiveRatios] = useState<Record<string, number>>({});
   const [weightLive, setWeightLive] = useState(0.65);
+  const [useProgressAdjusted, setUseProgressAdjusted] = useState(true);
+  const [nationalProgress, setNationalProgress] = useState(0.35);
   const [liveBknResults, setLiveBknResults] = useState<FormasiPrediction[]>([]);
+
+  const bknSnapshot = bootstrap?.bkn_live_snapshot;
+
+  useEffect(() => {
+    if (bknSnapshot?.available && bknSnapshot.agencies) {
+      setNationalProgress(bknSnapshot.estimated_national_progress || 0.35);
+      setLiveRatios((prev) => {
+        if (Object.keys(prev).length > 0) return prev;
+        const next: Record<string, number> = {};
+        for (const [kode, m] of Object.entries(bknSnapshot.agencies)) {
+          next[kode] = Number(m.live_ratio_interim.toFixed(2));
+        }
+        return next;
+      });
+    }
+  }, [bknSnapshot]);
 
   // File upload refs
   const [csvFile, setCsvFile] = useState<File | null>(null);
@@ -112,11 +131,23 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
     }
   };
 
-  const handleLiveBknRun = async () => {
+  const handleLiveBknRun = async (useSavedSnapshot = false) => {
     setBusyMsg("Menghitung kalibrasi Bayesian rasio BKN...");
     setErrMsg(null);
     try {
-      const res = await postLiveBknUpdate(liveRatios, weightLive, profile);
+      const ratiosToSend = useSavedSnapshot && bknSnapshot?.agencies
+        ? Object.fromEntries(
+            Object.entries(bknSnapshot.agencies).map(([k, m]) => [k, Number(m.live_ratio_interim.toFixed(2))])
+          )
+        : liveRatios;
+      if (useSavedSnapshot) {
+        setLiveRatios(ratiosToSend);
+      }
+      const res = await postLiveBknUpdate(ratiosToSend, weightLive, profile, {
+        useProgressAdjusted,
+        nationalProgress,
+        useSavedSnapshot,
+      });
       setLiveBknResults(res.items);
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : "Gagal menghitung update BKN");
@@ -430,16 +461,88 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
       {/* SUBTAB 3: KOREKSI LIVE BKN */}
       {subTab === "livebkn" && (
         <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-card dark:border-slate-800 dark:bg-slate-900">
+          {bknSnapshot?.available && (
+            <div className="rounded-xl border border-indigo-200 bg-indigo-50/70 p-4 dark:border-indigo-500/30 dark:bg-indigo-500/10">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="text-xs font-bold uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                    Snapshot Resmi BKN · {bknSnapshot.as_of_label}
+                  </div>
+                  <div className="mt-1 text-xs text-slate-600 dark:text-slate-300">
+                    {bknSnapshot.source} · {bknSnapshot.n_agencies} instansi terdata
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(busyMsg)}
+                  onClick={() => handleLiveBknRun(true)}
+                  className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  Gunakan Snapshot BKN 8 Des (Progress-Adjusted)
+                </button>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-900/60">
+                  <div className="text-[11px] text-slate-500">Total Pelamar</div>
+                  <div className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                    {formatInt(bknSnapshot.total_pelamar)}
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-900/60">
+                  <div className="text-[11px] text-slate-500">Total Submit</div>
+                  <div className="font-mono text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                    {formatInt(bknSnapshot.total_submit)} ({bknSnapshot.overall_conversion_pct.toFixed(1)}%)
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-900/60">
+                  <div className="text-[11px] text-slate-500">Rasio Agregat Interim</div>
+                  <div className="font-mono text-sm font-bold text-slate-900 dark:text-white tabular-nums">
+                    {bknSnapshot.overall_ratio_interim.toFixed(2)}x
+                  </div>
+                </div>
+                <div className="rounded-lg bg-white/80 px-3 py-2 dark:bg-slate-900/60">
+                  <div className="text-[11px] text-slate-500">Estimasi Progres Daftar</div>
+                  <div className="font-mono text-sm font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">
+                    {(bknSnapshot.estimated_national_progress * 100).toFixed(0)}%
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Koreksi Bayesian Real-Time (Statistik Pelamar Mingguan BKN Desember 2026)
+                Koreksi Bayesian Real-Time (Statistik Pelamar Resmi BKN 2026)
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Masukkan rasio pelamar aktual sementara untuk instansi mana saja (&gt; 0) untuk mengkalibrasi prediksi otomatis.
+                Rasio terisi otomatis dari snapshot BKN 8 Des 2026. Ubah angka atau nonaktifkan Progress-Adjusted jika memakai data final penutupan.
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={useProgressAdjusted}
+                  onChange={(e) => setUseProgressAdjusted(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                <span>Progress-Adjusted</span>
+              </label>
+              {useProgressAdjusted && (
+                <label className="text-xs text-slate-600 dark:text-slate-300">
+                  Progres: <strong className="font-mono">{(nationalProgress * 100).toFixed(0)}%</strong>
+                  <input
+                    type="range"
+                    min={0.15}
+                    max={1.0}
+                    step={0.05}
+                    value={nationalProgress}
+                    onChange={(e) => setNationalProgress(Number(e.target.value))}
+                    className="ml-2 w-20 align-middle"
+                  />
+                </label>
+              )}
               <label className="text-xs text-slate-600 dark:text-slate-300">
                 Bobot Live: <strong className="font-mono">{weightLive.toFixed(2)}</strong>
                 <input
@@ -449,14 +552,14 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
                   step={0.05}
                   value={weightLive}
                   onChange={(e) => setWeightLive(Number(e.target.value))}
-                  className="ml-2 align-middle"
+                  className="ml-2 w-20 align-middle"
                 />
               </label>
               <button
                 type="button"
                 disabled={Boolean(busyMsg)}
-                onClick={handleLiveBknRun}
-                className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                onClick={() => handleLiveBknRun(false)}
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-indigo-600"
               >
                 Hitung Koreksi BKN
               </button>
@@ -478,7 +581,11 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
                         ({ag.is_live ? "Live" : "Proyeksi"})
                       </span>
                     </div>
-                    <div className="truncate text-[11px] text-slate-500">{ag.nama_resmi}</div>
+                    <div className="truncate text-[11px] text-slate-500">
+                      {ag.live_pelamar != null
+                        ? `${formatInt(ag.live_pelamar)} pelamar · ${ag.live_submit_conv_pct?.toFixed(0)}% submit`
+                        : ag.nama_resmi}
+                    </div>
                   </div>
                   <input
                     type="number"
@@ -496,6 +603,59 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
                 </label>
               ))}
           </div>
+
+          {bknSnapshot?.available && (
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                Ringkasan Kalibrasi Progress-Adjusted BKN 8 Des 2026 (23 Instansi)
+              </div>
+              <div className="max-h-72 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800">
+                    <tr>
+                      <th className="px-3 py-2">Instansi</th>
+                      <th className="px-3 py-2 text-right">Pelamar</th>
+                      <th className="px-3 py-2 text-right">Submit (Konv.)</th>
+                      <th className="px-3 py-2 text-right">Rasio Interim</th>
+                      <th className="px-3 py-2 text-right">Rasio 2024</th>
+                      <th className="px-3 py-2 text-right">Faktor Bayes</th>
+                      <th className="px-3 py-2">Sinyal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {Object.entries(bknSnapshot.agencies)
+                      .sort(([, a], [, b]) => b.live_ratio_interim - a.live_ratio_interim)
+                      .map(([kode, m]) => (
+                        <tr key={kode}>
+                          <td className="px-3 py-2 font-mono font-semibold text-slate-900 dark:text-white">
+                            {kode}
+                            <div className="font-sans text-[10px] font-normal text-slate-400 truncate max-w-[180px]">
+                              {m.instansi}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums">{formatInt(m.pelamar)}</td>
+                          <td className="px-3 py-2 text-right font-mono tabular-nums">
+                            {formatInt(m.submit)} ({m.submit_conversion_pct.toFixed(1)}%)
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-semibold tabular-nums">
+                            {m.live_ratio_interim.toFixed(2)}x
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono text-slate-500 tabular-nums">
+                            {m.rasio_2024.toFixed(1)}x
+                          </td>
+                          <td className="px-3 py-2 text-right font-mono font-bold tabular-nums">
+                            {m.bayes_factor.toFixed(2)}x
+                          </td>
+                          <td className="px-3 py-2 whitespace-nowrap text-[11px] font-medium">
+                            {m.signal_status}
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
 
           {liveBknResults.length > 0 && (
             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">

@@ -42,6 +42,7 @@ const DEFAULT_PROFILE: UserProfile = {
   useCustomMult: false,
   customMult: 1.5,
   enableBehavioral: true,
+  enableLiveBkn: true,
 };
 
 const TAB_META: Record<NavTab, { title: string; subtitle: string }> = {
@@ -147,9 +148,9 @@ export function App(): React.ReactElement {
       const [bs, preds, smk, psiCat, manCat] = await Promise.all([
         fetchBootstrap(profile),
         fetchPredictions(profile),
-        fetchSmkCatalog(),
-        fetchS1MajorCatalog("psikologi"),
-        fetchS1MajorCatalog("manajemen"),
+        fetchSmkCatalog({ applyBknLive: profile.enableLiveBkn }),
+        fetchS1MajorCatalog("psikologi", { applyBknLive: profile.enableLiveBkn }),
+        fetchS1MajorCatalog("manajemen", { applyBknLive: profile.enableLiveBkn }),
       ]);
       setBootstrap(bs);
       setAllRows(preds.items);
@@ -166,6 +167,7 @@ export function App(): React.ReactElement {
     profile.useCustomMult,
     profile.customMult,
     profile.enableBehavioral,
+    profile.enableLiveBkn,
   ]);
 
   useEffect(() => {

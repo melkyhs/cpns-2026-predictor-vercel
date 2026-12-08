@@ -1,4 +1,4 @@
-﻿import type {
+import type {
   BootstrapPayload,
   FormasiPrediction,
   S1MajorCatalogPayload,
@@ -47,6 +47,10 @@ function round1(val: number): number {
   return Math.round(val * 10) / 10;
 }
 
+function round2(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
 function probSkbFromMargin(margin: number): number {
   const raw = 100 / (1 + Math.exp(-margin / 14));
   return round1(clamp(raw, 2, 98));
@@ -64,11 +68,19 @@ function adjustFormasiPrediction(
   scenario: string,
   targetSkd: number,
   customMult: number | null,
-  enableBehavioral: boolean
+  enableBehavioral: boolean,
+  enableLiveBkn = true
 ): FormasiPrediction {
   const baseScenarioMult = SCENARIO_MULTS[scenario] ?? 1.5;
   let ratioScale = 1;
   let cutoffShift = 0;
+  let nextBayes = base.live_bayes_factor;
+
+  if (!enableLiveBkn && base.live_bayes_factor && base.live_bayes_factor > 0 && base.live_bayes_factor !== 1) {
+    ratioScale /= base.live_bayes_factor;
+    cutoffShift -= Math.log(Math.max(0.25, base.live_bayes_factor)) * 8;
+    nextBayes = 1.0;
+  }
 
   if (!enableBehavioral) {
     const behFactor = base.behavioral_2026_factor || 1;
@@ -94,7 +106,9 @@ function adjustFormasiPrediction(
   const oldProbSkb = Math.max(1, base.prob_lolos_skb_pct || 50);
   const newProbSkb = probSkbFromMargin(margin);
   const probNipRatio = (base.prob_nip_est_pct || oldProbSkb * 0.5) / oldProbSkb;
-  const newProbNip = round1(clamp(newProbSkb * probNipRatio / Math.sqrt(Math.max(0.5, ratioScale)), 1, 95));
+  const newProbNip = round1(
+    clamp((newProbSkb * probNipRatio) / Math.sqrt(Math.max(0.5, ratioScale)), 1, 95)
+  );
   const oppScore = round1(
     clamp(
       base.opportunity_score +
@@ -121,47 +135,120 @@ function adjustFormasiPrediction(
     prob_nip_est_pct: newProbNip,
     opportunity_score: oppScore,
     kategori_persaingan: classifyPersaingan(predRatio),
+    live_bayes_factor: nextBayes,
   };
 }
 
-function adjustSmkItem(item: SmkFormation, targetSkd: number): SmkFormation {
-  const cutoff = item.pred_skd_cutoff_2026 ?? 365;
+function adjustSmkItem(
+  item: SmkFormation,
+  targetSkd: number,
+  applyBknLive = true
+): SmkFormation {
+  let ratioScale = 1;
+  let cutoffShift = 0;
+  let nextBayes = item.live_bayes_factor;
+
+  if (!applyBknLive && item.live_bayes_factor && item.live_bayes_factor > 0 && item.live_bayes_factor !== 1) {
+    ratioScale /= item.live_bayes_factor;
+    cutoffShift -= Math.log(Math.max(0.25, item.live_bayes_factor)) * 8;
+    nextBayes = 1.0;
+  }
+
+  const baseRatio = item.pred_keketatan_2026 ?? 10;
+  const predRatio = round1(Math.max(1, baseRatio * ratioScale));
+  const predP10 = item.pred_keketatan_2026_p10 != null ? round1(Math.max(1, item.pred_keketatan_2026_p10 * ratioScale)) : undefined;
+  const predP90 = item.pred_keketatan_2026_p90 != null ? round1(Math.max(predRatio, item.pred_keketatan_2026_p90 * ratioScale)) : undefined;
+  const predPelamar = Math.max(1, Math.round(predRatio * Math.max(1, item.kuota)));
+  const cutoff = Math.round(clamp((item.pred_skd_cutoff_2026 ?? 365) + cutoffShift, 280, 495));
+
   const margin = Math.round(targetSkd - cutoff);
   const oldProbSkb = Math.max(1, item.prob_lolos_skb_pct ?? 50);
   const newProbSkb = probSkbFromMargin(margin);
   const nipRatio = (item.prob_nip_est_pct ?? oldProbSkb * 0.5) / oldProbSkb;
-  const newProbNip = round1(clamp(newProbSkb * nipRatio, 1, 95));
-  const newOpp = round1(clamp((item.opportunity_score ?? 60) + (newProbSkb - oldProbSkb) * 0.35, 5, 99));
+  const newProbNip = round1(clamp((newProbSkb * nipRatio) / Math.sqrt(Math.max(0.5, ratioScale)), 1, 95));
+  const newOpp = round1(
+    clamp(
+      (item.opportunity_score ?? 60) +
+        (newProbSkb - oldProbSkb) * 0.35 -
+        Math.log(Math.max(0.4, ratioScale)) * 8,
+      5,
+      99
+    )
+  );
 
   return {
     ...item,
+    pred_keketatan_2026: predRatio,
+    pred_keketatan_2026_p10: predP10,
+    pred_keketatan_2026_p90: predP90,
+    pred_pelamar_2026: predPelamar,
+    pred_skd_cutoff_2026: cutoff,
     margin_skd_user: margin,
     prob_lolos_skb_pct: newProbSkb,
     prob_nip_est_pct: newProbNip,
     opportunity_score: newOpp,
+    kategori_persaingan: classifyPersaingan(predRatio),
+    live_bayes_factor: nextBayes,
   };
 }
 
-function adjustS1MajorItem(item: S1MajorFormation, targetSkd: number): S1MajorFormation {
-  const margin = Math.round(targetSkd - item.pred_skd_cutoff_2026);
+function adjustS1MajorItem(
+  item: S1MajorFormation,
+  targetSkd: number,
+  applyBknLive = true
+): S1MajorFormation {
+  let ratioScale = 1;
+  let cutoffShift = 0;
+  let nextBayes = item.live_bayes_factor;
+
+  if (!applyBknLive && item.live_bayes_factor && item.live_bayes_factor > 0 && item.live_bayes_factor !== 1) {
+    ratioScale /= item.live_bayes_factor;
+    cutoffShift -= Math.log(Math.max(0.25, item.live_bayes_factor)) * 8;
+    nextBayes = 1.0;
+  }
+
+  const predRatio = round1(Math.max(1, item.pred_keketatan_2026 * ratioScale));
+  const predP10 = round1(Math.max(1, item.pred_keketatan_2026_p10 * ratioScale));
+  const predP90 = round1(Math.max(predRatio, item.pred_keketatan_2026_p90 * ratioScale));
+  const predPelamar = Math.max(1, Math.round(predRatio * Math.max(1, item.kuota)));
+  const cutoff = Math.round(clamp(item.pred_skd_cutoff_2026 + cutoffShift, 280, 495));
+
+  const margin = Math.round(targetSkd - cutoff);
   const oldProbSkb = Math.max(1, item.prob_lolos_skb_pct || 50);
   const newProbSkb = probSkbFromMargin(margin);
   const nipRatio = (item.prob_nip_est_pct || oldProbSkb * 0.5) / oldProbSkb;
-  const newProbNip = round1(clamp(newProbSkb * nipRatio, 1, 95));
-  const newOpp = round1(clamp(item.opportunity_score + (newProbSkb - oldProbSkb) * 0.35, 5, 99));
+  const newProbNip = round1(clamp((newProbSkb * nipRatio) / Math.sqrt(Math.max(0.5, ratioScale)), 1, 95));
+  const newOpp = round1(
+    clamp(
+      item.opportunity_score +
+        (newProbSkb - oldProbSkb) * 0.35 -
+        Math.log(Math.max(0.4, ratioScale)) * 8,
+      5,
+      99
+    )
+  );
 
   return {
     ...item,
+    pred_keketatan_2026: predRatio,
+    pred_keketatan_2026_p10: predP10,
+    pred_keketatan_2026_p90: predP90,
+    pred_pelamar_2026: predPelamar,
+    pred_skd_cutoff_2026: cutoff,
     margin_skd_user: margin,
     prob_lolos_skb_pct: newProbSkb,
     prob_nip_est_pct: newProbNip,
     opportunity_score: newOpp,
+    kategori_persaingan: classifyPersaingan(predRatio),
+    live_bayes_factor: nextBayes,
   };
 }
 
 export async function fetchBootstrap(profile: UserProfile): Promise<BootstrapPayload> {
   const scen = normalizeScenario(profile.scenario);
-  return fetchStaticJson<BootstrapPayload>(`/static-data/bootstrap_${scen}.json`);
+  const useLive = profile.enableLiveBkn ?? true;
+  const file = useLive ? `bootstrap_${scen}.json` : `bootstrap_${scen}_nolive.json`;
+  return fetchStaticJson<BootstrapPayload>(`/static-data/${file}`);
 }
 
 export async function fetchPredictions(
@@ -172,8 +259,16 @@ export async function fetchPredictions(
     `/static-data/predictions_${scen}.json`
   );
   const customMult = profile.useCustomMult ? profile.customMult : null;
+  const enableLiveBkn = profile.enableLiveBkn ?? true;
   const items = data.items.map((item) =>
-    adjustFormasiPrediction(item, scen, profile.targetSkd, customMult, profile.enableBehavioral)
+    adjustFormasiPrediction(
+      item,
+      scen,
+      profile.targetSkd,
+      customMult,
+      profile.enableBehavioral,
+      enableLiveBkn
+    )
   );
   return { count: items.length, items };
 }
@@ -185,6 +280,7 @@ export async function postSimulate(
   const targetSkd = Number(payload.target_skd ?? 400);
   const customMult = payload.custom_mult != null ? Number(payload.custom_mult) : null;
   const enableBehavioral = Boolean(payload.enable_behavioral ?? true);
+  const enableLiveBkn = Boolean(payload.apply_bkn_live ?? true);
 
   const data = await fetchStaticJson<{ count: number; items: FormasiPrediction[] }>(
     `/static-data/predictions_${scen}.json`
@@ -228,7 +324,9 @@ export async function postSimulate(
     (jalur !== "Umum" ? 0.55 : 1) *
     (skbGugur > 0 ? 0.88 : 1);
 
-  const simulatedRatio = round1(clamp(ref.pred_keketatan_2026 * quotaScale * majorScale * filterBonus, 1.2, 250));
+  const simulatedRatio = round1(
+    clamp(ref.pred_keketatan_2026 * quotaScale * majorScale * filterBonus, 1.2, 250)
+  );
   const cutoffDelta = Math.round(
     Math.log(Math.max(0.35, simulatedRatio / Math.max(1, ref.pred_keketatan_2026))) * 9
   );
@@ -273,7 +371,14 @@ export async function postSimulate(
   };
 
   return {
-    item: adjustFormasiPrediction(draft, scen, targetSkd, customMult, enableBehavioral),
+    item: adjustFormasiPrediction(
+      draft,
+      scen,
+      targetSkd,
+      customMult,
+      enableBehavioral,
+      enableLiveBkn
+    ),
   };
 }
 
@@ -295,27 +400,87 @@ export async function postViralAlerts(
 export async function postLiveBknUpdate(
   liveRatios: Record<string, number>,
   weightLive: number,
-  profile: UserProfile
+  profile: UserProfile,
+  opts?: {
+    useProgressAdjusted?: boolean;
+    nationalProgress?: number;
+    useSavedSnapshot?: boolean;
+  }
 ): Promise<{ ok: boolean; agencies: string[]; count: number; items: FormasiPrediction[] }> {
-  const { items } = await fetchPredictions(profile);
+  const scen = normalizeScenario(profile.scenario);
+  const { items: baseItems } = await fetchPredictions({ ...profile, enableLiveBkn: false });
   const w = clamp(weightLive, 0.1, 1.0);
-  const activeCodes = Object.keys(liveRatios).filter((k) => liveRatios[k] > 0);
-  const updated = items.map((item) => {
+  const progress = clamp(opts?.nationalProgress ?? 0.35, 0.15, 1.0);
+  const useProgressAdjusted = opts?.useProgressAdjusted ?? false;
+  const useSavedSnapshot = opts?.useSavedSnapshot ?? false;
+
+  const bootstrap = useSavedSnapshot
+    ? await fetchStaticJson<BootstrapPayload>(`/static-data/bootstrap_${scen}.json`)
+    : null;
+  const snapAgencies = bootstrap?.bkn_live_snapshot?.agencies ?? {};
+
+  const activeSet = new Set<string>();
+  const updated = baseItems.map((item) => {
+    const baseRatio = Math.max(1, item.pred_keketatan_2026);
+    const snap = useSavedSnapshot ? snapAgencies[item.kode_instansi] : undefined;
     const liveVal = liveRatios[item.kode_instansi];
-    if (!liveVal || liveVal <= 0) return item;
-    const blended = round1(Math.max(1, item.pred_keketatan_2026 * (1 - w) + liveVal * w));
-    const factor = round1(blended / Math.max(1, item.pred_keketatan_2026));
+
+    let blended = baseRatio;
+    let factor = 1.0;
+
+    if (snap && snap.bayes_factor > 0) {
+      activeSet.add(item.kode_instansi);
+      factor = round2(Math.pow(snap.bayes_factor, w / 0.65));
+      blended = round1(Math.max(1, baseRatio * factor));
+    } else if (liveVal && liveVal > 0) {
+      activeSet.add(item.kode_instansi);
+      const effectiveLive = useProgressAdjusted ? liveVal / progress : liveVal;
+      blended = round1(Math.max(1, baseRatio * (1 - w) + effectiveLive * w));
+      factor = round2(blended / baseRatio);
+    } else {
+      return item;
+    }
+
+    const cutoffShift = Math.log(Math.max(0.25, factor)) * 8;
+    const cutoff = Math.round(clamp(item.pred_skd_cutoff_2026 + cutoffShift, 280, 495));
+    const cutoffP10 = Math.round(clamp(item.pred_cutoff_2026_p10 + cutoffShift, 270, cutoff));
+    const cutoffP90 = Math.round(clamp(item.pred_cutoff_2026_p90 + cutoffShift, cutoff, 500));
+    const margin = Math.round(profile.targetSkd - cutoff);
+    const oldProbSkb = Math.max(1, item.prob_lolos_skb_pct || 50);
+    const newProbSkb = probSkbFromMargin(margin);
+    const nipRatio = (item.prob_nip_est_pct || oldProbSkb * 0.5) / oldProbSkb;
+    const newProbNip = round1(clamp((newProbSkb * nipRatio) / Math.sqrt(Math.max(0.5, factor)), 1, 95));
+    const oppScore = round1(
+      clamp(
+        item.opportunity_score +
+          (newProbSkb - oldProbSkb) * 0.35 -
+          Math.log(Math.max(0.4, factor)) * 8,
+        5,
+        99
+      )
+    );
+
     return {
       ...item,
       pred_keketatan_2026: blended,
+      pred_keketatan_2026_p10: round1(Math.max(1, item.pred_keketatan_2026_p10 * factor)),
+      pred_keketatan_2026_p90: round1(Math.max(blended, item.pred_keketatan_2026_p90 * factor)),
       pred_pelamar_2026: Math.max(1, Math.round(blended * Math.max(1, item.kuota))),
+      pred_skd_cutoff_2026: cutoff,
+      pred_cutoff_2026_p10: cutoffP10,
+      pred_cutoff_2026_p90: cutoffP90,
+      margin_skd_user: margin,
+      prob_lolos_skb_pct: newProbSkb,
+      prob_nip_est_pct: newProbNip,
+      opportunity_score: oppScore,
       live_bayes_factor: factor,
       kategori_persaingan: classifyPersaingan(blended),
     };
   });
+
   return {
     ok: true,
-    agencies: activeCodes,
+    agencies: Array.from(activeSet),
     count: updated.length,
     items: updated,
   };
@@ -343,15 +508,17 @@ export interface SmkQueryParams {
   scenario?: "konservatif" | "moderat" | "agresif" | string;
   targetSkd?: number;
   enableBehavioral?: boolean;
+  applyBknLive?: boolean;
 }
 
 export async function fetchSmkCatalog(params?: SmkQueryParams): Promise<SmkCatalogPayload> {
   const scen = normalizeScenario(params?.scenario);
   const targetSkd = params?.targetSkd ?? 380;
+  const applyBknLive = params?.applyBknLive ?? true;
   const raw = await fetchStaticJson<SmkCatalogPayload>(`/static-data/smk_${scen}.json`);
   return {
     ...raw,
-    items: raw.items.map((item) => adjustSmkItem(item, targetSkd)),
+    items: raw.items.map((item) => adjustSmkItem(item, targetSkd, applyBknLive)),
   };
 }
 
@@ -360,7 +527,7 @@ export async function postSmkLiveUpdate(
   weightLive: number,
   params?: SmkQueryParams
 ): Promise<SmkCatalogPayload> {
-  const base = await fetchSmkCatalog(params);
+  const base = await fetchSmkCatalog({ ...params, applyBknLive: false });
   const w = clamp(weightLive, 0.1, 1.0);
   const items = base.items.map((item) => {
     const liveVal = liveAgencyRatios[item.kode_instansi];
@@ -371,7 +538,7 @@ export async function postSmkLiveUpdate(
       ...item,
       pred_keketatan_2026: blended,
       pred_pelamar_2026: Math.max(1, Math.round(blended * Math.max(1, item.kuota))),
-      live_bayes_factor: round1(blended / Math.max(1, currentRatio)),
+      live_bayes_factor: round2(blended / Math.max(1, currentRatio)),
       kategori_persaingan: classifyPersaingan(blended),
     };
   });
@@ -399,6 +566,7 @@ export interface S1MajorQueryParams {
   scenario?: "konservatif" | "moderat" | "agresif" | string;
   targetSkd?: number;
   enableBehavioral?: boolean;
+  applyBknLive?: boolean;
 }
 
 export async function fetchS1MajorCatalog(
@@ -407,12 +575,13 @@ export async function fetchS1MajorCatalog(
 ): Promise<S1MajorCatalogPayload> {
   const scen = normalizeScenario(params?.scenario);
   const targetSkd = params?.targetSkd ?? 400;
+  const applyBknLive = params?.applyBknLive ?? true;
   const raw = await fetchStaticJson<S1MajorCatalogPayload>(
     `/static-data/major_${major}_${scen}.json`
   );
   return {
     ...raw,
-    items: raw.items.map((item) => adjustS1MajorItem(item, targetSkd)),
+    items: raw.items.map((item) => adjustS1MajorItem(item, targetSkd, applyBknLive)),
   };
 }
 
@@ -422,7 +591,7 @@ export async function postS1MajorLiveUpdate(
   weightLive: number,
   params?: S1MajorQueryParams
 ): Promise<S1MajorCatalogPayload> {
-  const base = await fetchS1MajorCatalog(major, params);
+  const base = await fetchS1MajorCatalog(major, { ...params, applyBknLive: false });
   const w = clamp(weightLive, 0.1, 1.0);
   const items = base.items.map((item) => {
     const liveVal = liveAgencyRatios[item.kode_instansi];
@@ -432,7 +601,7 @@ export async function postS1MajorLiveUpdate(
       ...item,
       pred_keketatan_2026: blended,
       pred_pelamar_2026: Math.max(1, Math.round(blended * Math.max(1, item.kuota))),
-      live_bayes_factor: round1(blended / Math.max(1, item.pred_keketatan_2026)),
+      live_bayes_factor: round2(blended / Math.max(1, item.pred_keketatan_2026)),
       kategori_persaingan: classifyPersaingan(blended),
     };
   });
@@ -445,7 +614,11 @@ export async function postS1MajorSimulate(
 ): Promise<{ item: S1MajorFormation }> {
   const scen = normalizeScenario(String(payload.scenario ?? "moderat"));
   const targetSkd = Number(payload.target_skd ?? 400);
-  const catalog = await fetchS1MajorCatalog(major, { scenario: scen, targetSkd });
+  const catalog = await fetchS1MajorCatalog(major, {
+    scenario: scen,
+    targetSkd,
+    applyBknLive: Boolean(payload.apply_bkn_live ?? true),
+  });
 
   const kodeInst = String(payload.kode_instansi ?? "").toUpperCase();
   const jabatanGroup = String(payload.jabatan_group ?? "");
@@ -473,7 +646,9 @@ export async function postS1MajorSimulate(
     (minIpk >= 3.25 ? 0.88 : 1) *
     (jalur !== "Umum" ? 0.55 : 1);
 
-  const simRatio = round1(clamp(ref.pred_keketatan_2026 * quotaScale * majorScale * filterBonus, 1.2, 250));
+  const simRatio = round1(
+    clamp(ref.pred_keketatan_2026 * quotaScale * majorScale * filterBonus, 1.2, 250)
+  );
   const cutoffDelta = Math.round(
     Math.log(Math.max(0.35, simRatio / Math.max(1, ref.pred_keketatan_2026))) * 9
   );

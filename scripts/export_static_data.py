@@ -1,4 +1,4 @@
-﻿"""Export precomputed ML predictions and catalogs from the local CPNS FastAPI app
+"""Export precomputed ML predictions and catalogs from the local CPNS FastAPI app
 into static JSON and CSV files for the Vercel frontend fork.
 """
 from __future__ import annotations
@@ -29,23 +29,27 @@ def main() -> None:
     for scenario in scenarios:
         json_endpoints = [
             (
-                f"/api/bootstrap?scenario={scenario}&target_skd=400&enable_behavioral=true",
+                f"/api/bootstrap?scenario={scenario}&target_skd=400&enable_behavioral=true&apply_bkn_live=true",
                 f"bootstrap_{scenario}.json",
             ),
             (
-                f"/api/predictions?scenario={scenario}&target_skd=400&enable_behavioral=true",
+                f"/api/bootstrap?scenario={scenario}&target_skd=400&enable_behavioral=true&apply_bkn_live=false",
+                f"bootstrap_{scenario}_nolive.json",
+            ),
+            (
+                f"/api/predictions?scenario={scenario}&target_skd=400&enable_behavioral=true&apply_bkn_live=true",
                 f"predictions_{scenario}.json",
             ),
             (
-                f"/api/smk/catalog?scenario={scenario}&target_skd=380&enable_behavioral=true",
+                f"/api/smk/catalog?scenario={scenario}&target_skd=380&enable_behavioral=true&apply_bkn_live=true",
                 f"smk_{scenario}.json",
             ),
             (
-                f"/api/majors/psikologi/catalog?scenario={scenario}&target_skd=400&enable_behavioral=true",
+                f"/api/majors/psikologi/catalog?scenario={scenario}&target_skd=400&enable_behavioral=true&apply_bkn_live=true",
                 f"major_psikologi_{scenario}.json",
             ),
             (
-                f"/api/majors/manajemen/catalog?scenario={scenario}&target_skd=400&enable_behavioral=true",
+                f"/api/majors/manajemen/catalog?scenario={scenario}&target_skd=400&enable_behavioral=true&apply_bkn_live=true",
                 f"major_manajemen_{scenario}.json",
             ),
         ]
@@ -65,19 +69,19 @@ def main() -> None:
 
         csv_endpoints = [
             (
-                f"/api/export/csv?scenario={scenario}&target_skd=400&enable_behavioral=true",
+                f"/api/export/csv?scenario={scenario}&target_skd=400&enable_behavioral=true&apply_bkn_live=true",
                 f"export_ilkom_{scenario}.csv",
             ),
             (
-                f"/api/smk/export/csv?scenario={scenario}&target_skd=380&enable_behavioral=true",
+                f"/api/smk/export/csv?scenario={scenario}&target_skd=380&enable_behavioral=true&apply_bkn_live=true",
                 f"export_smk_{scenario}.csv",
             ),
             (
-                f"/api/majors/psikologi/export/csv?scenario={scenario}&target_skd=400&enable_behavioral=true",
+                f"/api/majors/psikologi/export/csv?scenario={scenario}&target_skd=400&enable_behavioral=true&apply_bkn_live=true",
                 f"export_major_psikologi_{scenario}.csv",
             ),
             (
-                f"/api/majors/manajemen/export/csv?scenario={scenario}&target_skd=400&enable_behavioral=true",
+                f"/api/majors/manajemen/export/csv?scenario={scenario}&target_skd=400&enable_behavioral=true&apply_bkn_live=true",
                 f"export_major_manajemen_{scenario}.csv",
             ),
         ]
