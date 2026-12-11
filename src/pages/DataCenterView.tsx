@@ -478,7 +478,7 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
                   onClick={() => handleLiveBknRun(true)}
                   className="shrink-0 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
                 >
-                  Gunakan Snapshot BKN 8 Des (Progress-Adjusted)
+                  Gunakan Snapshot BKN Terbaru (Progress-Adjusted)
                 </button>
               </div>
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -516,7 +516,7 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
                 Koreksi Bayesian Real-Time (Statistik Pelamar Resmi BKN 2026)
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Rasio terisi otomatis dari snapshot BKN 8 Des 2026. Ubah angka atau nonaktifkan Progress-Adjusted jika memakai data final penutupan.
+                Rasio terisi otomatis dari snapshot BKN ({bknSnapshot?.as_of_label ?? "terbaru"}). Ubah angka atau nonaktifkan Progress-Adjusted jika memakai data final penutupan.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3">
@@ -607,7 +607,7 @@ export const DataCenterView: React.FC<DataCenterViewProps> = ({
           {bknSnapshot?.available && (
             <div className="space-y-2">
               <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                Ringkasan Kalibrasi Progress-Adjusted BKN 8 Des 2026 (23 Instansi)
+                Ringkasan Kalibrasi Progress-Adjusted BKN ({bknSnapshot.as_of_label} · {bknSnapshot.n_agencies} Instansi)
               </div>
               <div className="max-h-72 overflow-auto rounded-xl border border-slate-200 dark:border-slate-800">
                 <table className="w-full text-left text-xs">

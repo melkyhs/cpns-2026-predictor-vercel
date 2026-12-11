@@ -265,7 +265,7 @@ export const TopProfileBar: React.FC<TopProfileBarProps> = ({
                   </label>
                   <label className="mt-2 flex items-start justify-between gap-2 text-xs text-slate-700 dark:text-slate-300">
                     <span>
-                      Kalibrasi Live BKN (8 Des 2026)
+                      Kalibrasi Live BKN (11 Des 2026)
                       <span className="block text-[10px] text-slate-400">
                         Progress-Adjusted Bayesian + Redaman Lag Submit
                       </span>
